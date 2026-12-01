@@ -517,16 +517,7 @@ export const setMyTatkalStatus = async (req, res) => {
       });
     }
 
-    // Enforce Tatkal eligibility check
-    const subscription = await Subscription.findOne({ user: userId, status: "active" }).lean();
-    const planDetails = await getPlanDetails(subscription?.plan || "free", "society service");
-    if (!planDetails?.limits?.tatkalEnabled) {
-      return res.status(403).json({
-        message: `Tatkal toggle is not allowed on your current plan (${planDetails.displayName}). Please upgrade to Basic or above.`,
-        code: "TATKAL_NOT_ALLOWED",
-      });
-    }
-
+    // Allow worker to toggle tatkal availability
     user.tatkalEnabled = !!tatkalEnabled;
     await user.save();
 
@@ -844,6 +835,7 @@ export const listTatkalUsersByPincode = async (req, res) => {
     const availableUserIds = availableUsers.map(av => av.user ? av.user._id.toString() : null).filter(id => id);
     users = users.filter(user => 
       availableUserIds.includes(user._id.toString()) ||
+      Number(user.pincode) === Number(pincode) ||
       (colonyId && user.colony && user.colony.toString() === colonyId.toString())
     );
 

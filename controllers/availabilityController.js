@@ -162,7 +162,13 @@ export const addMyAvailability = async (req, res) => {
       address: finalAddress,
       city: cityData,
       state: stateData,
-      ...(pincodeData && { pincode: Number(pincodeData) })
+      ...(pincodeData
+        ? { pincode: Number(pincodeData) }
+        : req.body.pincode
+        ? { pincode: Number(req.body.pincode) }
+        : user.pincode
+        ? { pincode: Number(user.pincode) }
+        : {})
     };
 
     if (availabilityType === "single") {
@@ -387,9 +393,14 @@ export const deleteAvailability = async (req, res) => {
 
 // ✅ Show all availability (admin / public)
 // GET /api/availability
-export const getAllAvailability = async (_req, res) => {
+export const getAllAvailability = async (req, res) => {
   try {
-    const list = await Availability.find({})
+    const { pincode, colonyId } = req.query || {};
+    const filter = {};
+    if (pincode) filter.pincode = Number(pincode);
+    if (colonyId) filter.colonies = colonyId;
+
+    const list = await Availability.find(filter)
       .populate("user", "fullName mobileNumber serviceCategory role tatkalEnabled")
       .populate("colonies", "name address city pincode")
       .sort({ date: 1, startTime: 1 })

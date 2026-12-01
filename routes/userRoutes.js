@@ -66,8 +66,8 @@ router.put("/me", requireAuth, uploadUserFields, updateMyProfile);
 // 🔹 User: delete own account
 router.delete("/me", requireAuth, deleteMyAccount);
 
-// 🔹 User: toggle tatkal seva — requires basic+ plan
-router.patch("/me/tatkal", requireAuth, requireActiveSubscription, setMyTatkalStatus);
+// 🔹 User: toggle tatkal seva
+router.patch("/me/tatkal", requireAuth, setMyTatkalStatus);
 router.post("/me/fcm-token", requireAuth, saveFcmToken);
 
 // 🔹 Admin: list all users
