@@ -1,6 +1,27 @@
 // controllers/sliderController.js
 import Slider from "../models/Slider.js";
 
+const parsePincodes = (raw) => {
+  if (raw === undefined || raw === null) return undefined;
+  if (Array.isArray(raw)) {
+    return raw.map((p) => String(p).trim()).filter(Boolean);
+  }
+  const str = String(raw).trim();
+  if (!str) return [];
+  if (str.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(str);
+      if (Array.isArray(parsed)) {
+        return parsed.map((p) => String(p).trim()).filter(Boolean);
+      }
+    } catch (_) {}
+  }
+  return str
+    .split(/[,\s]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+};
+
 // ✅ Create slider (Admin)
 export const createSlider = async (req, res) => {
   try {
@@ -8,7 +29,7 @@ export const createSlider = async (req, res) => {
       return res.status(403).json({ message: "Admins only" });
     }
 
-    const { title, description, targetUrl, sortOrder } = req.body;
+    const { title, description, targetUrl, sortOrder, pincodes } = req.body;
 
     const imageUrl = req.file?.path || req.file?.secure_url;
     if (!imageUrl) {
@@ -17,12 +38,15 @@ export const createSlider = async (req, res) => {
       });
     }
 
+    const parsedPincodes = parsePincodes(pincodes) || [];
+
     const slider = await Slider.create({
       title,
       description,
       imageUrl,
       targetUrl,
       sortOrder,
+      pincodes: parsedPincodes,
     });
 
     return res.status(201).json({
@@ -35,10 +59,22 @@ export const createSlider = async (req, res) => {
   }
 };
 
-// ✅ Public: get active sliders (for app / website)
-export const getActiveSliders = async (_req, res) => {
+// ✅ Public: get active sliders (for app / website, optional ?pincode=XXXXXX)
+export const getActiveSliders = async (req, res) => {
   try {
-    const sliders = await Slider.find({ isActive: true })
+    const { pincode } = req.query || {};
+    const filter = { isActive: true };
+
+    if (pincode && String(pincode).trim()) {
+      const cleanPin = String(pincode).trim();
+      filter.$or = [
+        { pincodes: { $exists: false } },
+        { pincodes: { $size: 0 } },
+        { pincodes: cleanPin },
+      ];
+    }
+
+    const sliders = await Slider.find(filter)
       .sort({ sortOrder: 1, createdAt: -1 })
       .lean();
 
@@ -75,7 +111,7 @@ export const updateSlider = async (req, res) => {
     }
 
     const { id } = req.params;
-    const { title, description, targetUrl, sortOrder, isActive } = req.body;
+    const { title, description, targetUrl, sortOrder, isActive, pincodes } = req.body;
 
     const updates = {};
     if (title !== undefined) updates.title = title;
@@ -83,6 +119,7 @@ export const updateSlider = async (req, res) => {
     if (targetUrl !== undefined) updates.targetUrl = targetUrl;
     if (sortOrder !== undefined) updates.sortOrder = sortOrder;
     if (isActive !== undefined) updates.isActive = isActive;
+    if (pincodes !== undefined) updates.pincodes = parsePincodes(pincodes) || [];
 
     const imageUrl = req.file?.path || req.file?.secure_url;
     if (imageUrl) {

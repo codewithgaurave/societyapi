@@ -9,6 +9,7 @@ const sliderSchema = new mongoose.Schema(
     targetUrl: { type: String }, // optional: kis page pe le jaye
     sortOrder: { type: Number, default: 0 }, // ordering
     isActive: { type: Boolean, default: true },
+    pincodes: [{ type: String, trim: true }], // optional pincode targeting (empty = all pincodes)
 
     // IST timestamps
     createdAtIST: { type: String },

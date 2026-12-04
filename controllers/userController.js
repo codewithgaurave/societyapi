@@ -2,6 +2,7 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import axios from "axios";
+import mongoose from "mongoose";
 import User from "../models/User.js";
 import Employee from "../models/Employee.js";
 import Subscription from "../models/Subscription.js";
@@ -47,6 +48,21 @@ const signUserJwt = (user) =>
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES_IN }
   );
+
+// Helper: resolve serviceCategory whether passed as ObjectId or category name
+const resolveServiceCategoryId = async (val) => {
+  if (!val) return undefined;
+  const trimmed = String(val).trim();
+  if (!trimmed) return undefined;
+  if (mongoose.Types.ObjectId.isValid(trimmed)) {
+    return trimmed;
+  }
+  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const found = await ServiceCategory.findOne({
+    name: new RegExp(`^${escaped}$`, "i"),
+  }).lean();
+  return found ? found._id : undefined;
+};
 
 // ✅ User Registration (with profile photo)
 export const registerUser = async (req, res) => {
@@ -202,6 +218,11 @@ export const registerUser = async (req, res) => {
       console.error("Geocoding error:", geoErr.message);
     }
 
+    const resolvedServiceCategory =
+      role === "society service"
+        ? await resolveServiceCategoryId(serviceCategory)
+        : undefined;
+
     const user = await User.create({
       profileImage,
       fullName,
@@ -212,7 +233,7 @@ export const registerUser = async (req, res) => {
       address,
       pincode,
       role,
-      serviceCategory,
+      serviceCategory: resolvedServiceCategory,
       experience,
       adharCard,
       serviceCharge,
@@ -451,7 +472,14 @@ export const updateMyProfile = async (req, res) => {
     if (address !== undefined) updates.address = address;
     if (pincode !== undefined) updates.pincode = pincode;
     if (role !== undefined) updates.role = role;
-    if (serviceCategory !== undefined) updates.serviceCategory = serviceCategory;
+    if (serviceCategory !== undefined) {
+      const resolvedCat = await resolveServiceCategoryId(serviceCategory);
+      if (resolvedCat) {
+        updates.serviceCategory = resolvedCat;
+      } else if (!serviceCategory) {
+        updates.serviceCategory = null;
+      }
+    }
     if (experience !== undefined) updates.experience = experience;
     if (adharCard !== undefined) updates.adharCard = adharCard;
     if (serviceCharge !== undefined) updates.serviceCharge = serviceCharge;
@@ -1022,7 +1050,14 @@ export const adminUpdateUser = async (req, res) => {
     if (address !== undefined) updates.address = address;
     if (pincode !== undefined) updates.pincode = pincode;
     if (role !== undefined) updates.role = role;
-    if (serviceCategory !== undefined) updates.serviceCategory = serviceCategory;
+    if (serviceCategory !== undefined) {
+      const resolvedCat = await resolveServiceCategoryId(serviceCategory);
+      if (resolvedCat) {
+        updates.serviceCategory = resolvedCat;
+      } else if (!serviceCategory) {
+        updates.serviceCategory = null;
+      }
+    }
     if (experience !== undefined) updates.experience = experience;
     if (adharCard !== undefined) updates.adharCard = adharCard;
     if (serviceCharge !== undefined) updates.serviceCharge = serviceCharge;
