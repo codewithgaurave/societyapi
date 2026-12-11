@@ -34,6 +34,20 @@ const subscriptionSchema = new mongoose.Schema(
     appliesUsedThisMonth: { type: Number, default: 0 }, // For workers
     needsResetDate: { type: Date, default: Date.now },
 
+    // Employee tracking for subscriptions
+    empCode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: null,
+      index: true,
+    },
+    onboardedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Employee",
+      default: null,
+    },
+
     // IST timestamps
     createdAtIST: { type: String },
     updatedAtIST: { type: String },

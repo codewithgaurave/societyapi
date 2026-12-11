@@ -2,8 +2,21 @@
 import Subscription from "../models/Subscription.js";
 import Plan from "../models/Plan.js";
 import User from "../models/User.js";
+import Employee from "../models/Employee.js";
 import Razorpay from "razorpay";
 import crypto from "crypto";
+
+const resolveEmployeeCode = async (rawCode) => {
+  if (!rawCode || !String(rawCode).trim()) {
+    return { empCode: null, onboardedBy: null };
+  }
+  const cleanCode = String(rawCode).trim().toUpperCase();
+  const emp = await Employee.findOne({ empCode: cleanCode, isActive: true }).lean();
+  if (!emp) {
+    throw new Error(`Invalid or inactive Employee Code '${cleanCode}'`);
+  }
+  return { empCode: emp.empCode, onboardedBy: emp._id };
+};
 
 const getRazorpay = () => new Razorpay({
   key_id: process.env.RAZORPAY_KEY_ID,
@@ -122,8 +135,17 @@ export const upgradeSubscription = async (req, res) => {
     const userId = req.user?.sub;
     if (!userId) return res.status(401).json({ message: "Unauthorized" });
 
-    const { plan, paymentId, orderId } = req.body;
+    const { plan, paymentId, orderId, empCode } = req.body;
     if (!plan) return res.status(400).json({ message: "plan is required" });
+
+    let empData = { empCode: null, onboardedBy: null };
+    if (empCode && String(empCode).trim()) {
+      try {
+        empData = await resolveEmployeeCode(empCode);
+      } catch (e) {
+        return res.status(400).json({ message: e.message });
+      }
+    }
 
     const user = await User.findById(userId).lean();
     if (!user) return res.status(404).json({ message: "User not found" });
@@ -149,6 +171,8 @@ export const upgradeSubscription = async (req, res) => {
       price: planDetails.price,
       paymentId: paymentId || null,
       orderId: orderId || null,
+      empCode: empData.empCode,
+      onboardedBy: empData.onboardedBy,
     });
 
     return res.status(201).json({
@@ -209,7 +233,16 @@ export const incrementNeedCount = async (userId) => {
 export const getAllSubscriptions = async (req, res) => {
   try {
     if (!req.admin) return res.status(403).json({ message: "Admins only" });
-    const subs = await Subscription.find({}).populate("user", "fullName mobileNumber role").lean();
+    const { empCode } = req.query || {};
+    const filter = {};
+    if (empCode && String(empCode).trim()) {
+      filter.empCode = String(empCode).trim().toUpperCase();
+    }
+    const subs = await Subscription.find(filter)
+      .populate("user", "fullName mobileNumber role")
+      .populate("onboardedBy", "name empCode")
+      .sort({ createdAt: -1 })
+      .lean();
     return res.json({ subscriptions: subs });
   } catch (err) {
     return res.status(500).json({ message: "Server error" });
@@ -262,7 +295,7 @@ export const verifyPayment = async (req, res) => {
     const userId = req.user?.sub;
     if (!userId) return res.status(401).json({ message: "Unauthorized" });
 
-    const { razorpay_order_id, razorpay_subscription_id, razorpay_payment_id, razorpay_signature, plan } = req.body;
+    const { razorpay_order_id, razorpay_subscription_id, razorpay_payment_id, razorpay_signature, plan, empCode } = req.body;
     if ((!razorpay_order_id && !razorpay_subscription_id) || !razorpay_payment_id || !razorpay_signature || !plan) {
       return res.status(400).json({ message: "Missing payment details" });
     }
@@ -296,6 +329,13 @@ export const verifyPayment = async (req, res) => {
 
     const endDate = new Date(Date.now() + planDetails.durationDays * 24 * 60 * 60 * 1000);
 
+    let empData = { empCode: null, onboardedBy: null };
+    if (empCode && String(empCode).trim()) {
+      try {
+        empData = await resolveEmployeeCode(empCode);
+      } catch (_) {}
+    }
+
     const subscription = await Subscription.create({
       user: userId,
       plan,
@@ -307,6 +347,8 @@ export const verifyPayment = async (req, res) => {
       paymentId: razorpay_payment_id,
       orderId: razorpay_order_id || null,
       subscriptionId: razorpay_subscription_id || null,
+      empCode: empData.empCode,
+      onboardedBy: empData.onboardedBy,
     });
 
     return res.status(201).json({
@@ -458,6 +500,13 @@ export const verifyQRCodePayment = async (req, res) => {
 
     const endDate = new Date(Date.now() + planDetails.durationDays * 24 * 60 * 60 * 1000);
 
+    let empData = { empCode: null, onboardedBy: null };
+    if (req.body?.empCode && String(req.body.empCode).trim()) {
+      try {
+        empData = await resolveEmployeeCode(req.body.empCode);
+      } catch (_) {}
+    }
+
     const subscription = await Subscription.create({
       user: userId,
       plan,
@@ -468,6 +517,8 @@ export const verifyQRCodePayment = async (req, res) => {
       price: planDetails.price,
       paymentId: paymentId,
       orderId: qrCodeId, // Store QR code ID under orderId so we know how it was paid
+      empCode: empData.empCode,
+      onboardedBy: empData.onboardedBy,
     });
 
     return res.status(201).json({
@@ -485,10 +536,19 @@ export const verifyQRCodePayment = async (req, res) => {
 export const createAdminSubscription = async (req, res) => {
   try {
     if (!req.admin) return res.status(403).json({ message: "Admins only" });
-    const { user, plan, userType, status, startDate, endDate, price } = req.body;
+    const { user, plan, userType, status, startDate, endDate, price, empCode } = req.body;
     
     if (!user || !plan || !userType) {
       return res.status(400).json({ message: "user, plan, and userType are required" });
+    }
+
+    let empData = { empCode: null, onboardedBy: null };
+    if (empCode && String(empCode).trim()) {
+      try {
+        empData = await resolveEmployeeCode(empCode);
+      } catch (e) {
+        return res.status(400).json({ message: e.message });
+      }
     }
 
     const subscription = await Subscription.create({
@@ -499,6 +559,8 @@ export const createAdminSubscription = async (req, res) => {
       startDate: startDate || new Date(),
       endDate: endDate || null,
       price: price || 0,
+      empCode: empData.empCode,
+      onboardedBy: empData.onboardedBy,
     });
     
     // Cancel other active subscriptions for this user if we are creating an active one
@@ -518,7 +580,7 @@ export const editAdminSubscription = async (req, res) => {
   try {
     if (!req.admin) return res.status(403).json({ message: "Admins only" });
     const { id } = req.params;
-    const { plan, userType, status, startDate, endDate, price } = req.body;
+    const { plan, userType, status, startDate, endDate, price, empCode } = req.body;
     
     const subscription = await Subscription.findById(id);
     if (!subscription) {
@@ -531,6 +593,20 @@ export const editAdminSubscription = async (req, res) => {
     if (startDate) subscription.startDate = startDate;
     if (endDate !== undefined) subscription.endDate = endDate;
     if (price !== undefined) subscription.price = price;
+    if (empCode !== undefined) {
+      if (empCode && String(empCode).trim()) {
+        try {
+          const empData = await resolveEmployeeCode(empCode);
+          subscription.empCode = empData.empCode;
+          subscription.onboardedBy = empData.onboardedBy;
+        } catch (e) {
+          return res.status(400).json({ message: e.message });
+        }
+      } else {
+        subscription.empCode = null;
+        subscription.onboardedBy = null;
+      }
+    }
     
     await subscription.save();
     
