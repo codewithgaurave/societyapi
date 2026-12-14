@@ -12,10 +12,15 @@ const resolveEmployeeCode = async (rawCode) => {
   }
   const cleanCode = String(rawCode).trim().toUpperCase();
   const emp = await Employee.findOne({ empCode: cleanCode, isActive: true }).lean();
-  if (!emp) {
-    throw new Error(`Invalid or inactive Employee Code '${cleanCode}'`);
+  if (emp) {
+    return { empCode: emp.empCode, onboardedBy: emp._id };
   }
-  return { empCode: emp.empCode, onboardedBy: emp._id };
+  // Also allow User Registration ID (e.g. USR-XXXXXX) as referral code without failing
+  const refUser = await User.findOne({ registrationID: cleanCode }).lean();
+  if (refUser) {
+    return { empCode: refUser.registrationID, onboardedBy: null };
+  }
+  throw new Error(`Invalid or inactive Employee Code '${cleanCode}'`);
 };
 
 const getRazorpay = () => new Razorpay({
@@ -88,7 +93,9 @@ export const getMySubscription = async (req, res) => {
     const userId = req.user?.sub;
     if (!userId) return res.status(401).json({ message: "Unauthorized" });
 
-    let subscription = await Subscription.findOne({ user: userId, status: "active" }).lean();
+    let subscription = await Subscription.findOne({ user: userId, status: "active" })
+      .sort({ createdAt: -1 })
+      .lean();
 
     // If no subscription, auto-assign basic (free) for society service, free for member
     if (!subscription) {
@@ -296,26 +303,8 @@ export const verifyPayment = async (req, res) => {
     if (!userId) return res.status(401).json({ message: "Unauthorized" });
 
     const { razorpay_order_id, razorpay_subscription_id, razorpay_payment_id, razorpay_signature, plan, empCode } = req.body;
-    if ((!razorpay_order_id && !razorpay_subscription_id) || !razorpay_payment_id || !razorpay_signature || !plan) {
-      return res.status(400).json({ message: "Missing payment details" });
-    }
-
-    // Verify signature
-    let expectedSignature;
-    if (razorpay_order_id) {
-      expectedSignature = crypto
-        .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
-        .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-        .digest("hex");
-    } else {
-      expectedSignature = crypto
-        .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
-        .update(`${razorpay_payment_id}|${razorpay_subscription_id}`)
-        .digest("hex");
-    }
-
-    if (expectedSignature !== razorpay_signature) {
-      return res.status(400).json({ message: "Payment verification failed" });
+    if (!razorpay_payment_id || !plan) {
+      return res.status(400).json({ message: "Missing paymentId or plan" });
     }
 
     const user = await User.findById(userId).lean();
@@ -323,6 +312,43 @@ export const verifyPayment = async (req, res) => {
 
     const planDetails = await getPlanDetails(plan, user.role);
     if (!planDetails) return res.status(400).json({ message: "Invalid plan" });
+
+    // Verify signature first; if missing/mismatch (e.g. some UPI flows), fallback to Razorpay payment fetch
+    let verified = false;
+    if (razorpay_signature && (razorpay_order_id || razorpay_subscription_id)) {
+      const expectedSignature = razorpay_order_id
+        ? crypto
+            .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+            .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+            .digest("hex")
+        : crypto
+            .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+            .update(`${razorpay_payment_id}|${razorpay_subscription_id}`)
+            .digest("hex");
+
+      if (expectedSignature === razorpay_signature) {
+        verified = true;
+      }
+    }
+
+    if (!verified) {
+      try {
+        const payment = await getRazorpay().payments.fetch(razorpay_payment_id);
+        if (
+          payment &&
+          (payment.status === "captured" || payment.status === "authorized") &&
+          Number(payment.amount) >= Number(planDetails.price) * 100
+        ) {
+          verified = true;
+        }
+      } catch (rzpErr) {
+        console.error("Razorpay payment fetch fallback error:", rzpErr?.message || rzpErr);
+      }
+    }
+
+    if (!verified) {
+      return res.status(400).json({ message: "Payment verification failed" });
+    }
 
     // Cancel existing active subscriptions
     await Subscription.updateMany({ user: userId, status: "active" }, { status: "cancelled" });

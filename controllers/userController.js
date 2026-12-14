@@ -1221,7 +1221,9 @@ export const getUserDetailsById = async (req, res) => {
 
     const hasTemplates = templates.length > 0;
 
-    const subscription = await Subscription.findOne({ user: id, status: "active" }).lean();
+    const subscription = await Subscription.findOne({ user: id, status: "active" })
+      .sort({ createdAt: -1 })
+      .lean();
     const plan = subscription?.plan || "free";
 
     // Check if user's service category is free (household services)
