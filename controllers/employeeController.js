@@ -299,8 +299,9 @@ export const getEmployeeOnboardingsReport = async (req, res) => {
 
     const users = await User.find(filter)
       .populate("onboardedBy", "empCode name mobileNumber designation")
+      .populate("serviceCategory", "name")
       .select(
-        "fullName mobileNumber whatsappNumber email registrationID role profileImage address city state pincode empCode onboardedBy createdAtIST createdAt"
+        "fullName mobileNumber whatsappNumber email registrationID role serviceCategory profileImage address city state pincode empCode onboardedBy createdAtIST createdAt"
       )
       .sort({ createdAt: -1 })
       .lean();
