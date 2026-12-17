@@ -194,23 +194,19 @@ export const updateMainCategoryIcon = async (req, res) => {
   }
 };
 
-// ✅ Soft delete Main Category (isActive = false)
+// ✅ Delete Main Category permanently
 export const deleteMainCategory = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const mainCategory = await MainCategory.findByIdAndUpdate(
-      id,
-      { isActive: false },
-      { new: true }
-    );
+    const mainCategory = await MainCategory.findByIdAndDelete(id);
 
     if (!mainCategory) {
       return res.status(404).json({ message: "Main category not found" });
     }
 
     return res.json({
-      message: "Main category deactivated successfully",
+      message: "Main category deleted successfully",
       mainCategory,
     });
   } catch (err) {
