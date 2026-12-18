@@ -9,6 +9,7 @@ import {
   updateMainCategory,
   deleteMainCategory,
   updateMainCategoryIcon,
+  reorderMainCategoryServices,
 } from "../controllers/mainCategoryController.js";
 import { requireAuth } from "../middleware/auth.js";
 import { uploadCategoryIcon } from "../config/cloudinary.js";
@@ -40,6 +41,9 @@ router.post("/", requireAuth, createMainCategory);
 
 // Admin: update main category (name/desc/isActive/serviceCategoryIds)
 router.put("/:id", requireAuth, updateMainCategory);
+
+// Admin: reorder service categories inside main category
+router.put("/:id/reorder-services", requireAuth, reorderMainCategoryServices);
 
 // Admin: soft delete main category
 router.delete("/:id", requireAuth, deleteMainCategory);

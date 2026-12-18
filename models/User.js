@@ -84,6 +84,11 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    serialNumber: {
+      type: Number,
+      default: 0,
+      index: true,
+    },
 
     // Location fields (auto-captured from Google Maps Geocoding)
     location: {

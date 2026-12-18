@@ -2,10 +2,18 @@
 import MainCategory from "../models/MainCategory.js";
 import ServiceCategory from "../models/ServiceCategory.js";
 
+const sortBySerial = (items = []) =>
+  [...items].sort((a, b) => {
+    const sa = a?.serialNumber > 0 ? Number(a.serialNumber) : Number.MAX_SAFE_INTEGER;
+    const sb = b?.serialNumber > 0 ? Number(b.serialNumber) : Number.MAX_SAFE_INTEGER;
+    if (sa !== sb) return sa - sb;
+    return new Date(a?.createdAt || 0) - new Date(b?.createdAt || 0);
+  });
+
 // ✅ Create Main Category (Admin-only via JWT)
 export const createMainCategory = async (req, res) => {
   try {
-    const { name, description, serviceCategoryIds = [] } = req.body;
+    const { name, description, serviceCategoryIds = [], serialNumber = 0 } = req.body;
 
     if (!name) {
       return res.status(400).json({ message: "name is required" });
@@ -36,6 +44,7 @@ export const createMainCategory = async (req, res) => {
       name,
       description,
       serviceCategories: serviceCategoryIds,
+      serialNumber: Number(serialNumber) || 0,
     });
 
     return res.status(201).json({
@@ -58,7 +67,7 @@ export const listMainCategoriesPublic = async (_req, res) => {
       })
       .lean();
 
-    return res.json({ mainCategories });
+    return res.json({ mainCategories: sortBySerial(mainCategories) });
   } catch (err) {
     console.error("listMainCategoriesPublic error:", err);
     return res.status(500).json({ message: "Server error" });
@@ -72,7 +81,7 @@ export const listMainCategoriesAdmin = async (_req, res) => {
       .populate("serviceCategories")
       .lean();
 
-    return res.json({ mainCategories });
+    return res.json({ mainCategories: sortBySerial(mainCategories) });
   } catch (err) {
     console.error("listMainCategoriesAdmin error:", err);
     return res.status(500).json({ message: "Server error" });
@@ -130,13 +139,14 @@ export const getMainCategoryByIdAdmin = async (req, res) => {
 export const updateMainCategory = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, description, isActive, serviceCategoryIds } = req.body;
+    const { name, description, isActive, serviceCategoryIds, serialNumber } = req.body;
 
     const updateData = {};
 
     if (name !== undefined) updateData.name = name;
     if (description !== undefined) updateData.description = description;
     if (isActive !== undefined) updateData.isActive = isActive;
+    if (serialNumber !== undefined) updateData.serialNumber = Number(serialNumber) || 0;
     if (serviceCategoryIds !== undefined) {
       // validate service category ids if provided
       if (serviceCategoryIds.length > 0) {
@@ -190,6 +200,36 @@ export const updateMainCategoryIcon = async (req, res) => {
     return res.json({ message: "Icon updated successfully", mainCategory });
   } catch (err) {
     console.error("updateMainCategoryIcon error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ✅ Reorder Service Categories inside a Main Category (Admin-only)
+export const reorderMainCategoryServices = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { serviceCategoryIds } = req.body;
+
+    if (!Array.isArray(serviceCategoryIds)) {
+      return res.status(400).json({ message: "serviceCategoryIds array is required" });
+    }
+
+    const mainCategory = await MainCategory.findByIdAndUpdate(
+      id,
+      { serviceCategories: serviceCategoryIds },
+      { new: true }
+    ).populate("serviceCategories");
+
+    if (!mainCategory) {
+      return res.status(404).json({ message: "Main category not found" });
+    }
+
+    return res.json({
+      message: "Services order updated successfully",
+      mainCategory,
+    });
+  } catch (err) {
+    console.error("reorderMainCategoryServices error:", err);
     return res.status(500).json({ message: "Server error" });
   }
 };

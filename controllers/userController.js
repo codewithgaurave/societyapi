@@ -1263,7 +1263,7 @@ export const getAllUsersPublic = async (req, res) => {
       { isBlocked: false }, // sirf non-blocked users
       `fullName mobileNumber whatsappNumber email registrationID 
        profileImage role serviceCategory experience tatkalEnabled 
-       pincode address otherCharges serviceCharge` // ✅ Added otherCharges here
+       pincode address otherCharges serviceCharge serialNumber createdAt` // ✅ Added otherCharges & serialNumber here
     )
       .populate("serviceCategory", "name description")
       .sort({ createdAt: -1 })
@@ -1282,23 +1282,30 @@ export const getAllUsersPublic = async (req, res) => {
 
     const freeCatUserIds = await getFreeCategoryUserIds(allUserIds);
 
-    const sanitizedUsers = users.map(user => {
-      const plan = subMap.get(user._id.toString()) || "free";
-      const isFreeCategory = freeCatUserIds.has(user._id.toString());
-      if (plan === "free" && user.role === "society service" && !isFreeCategory) {
+    const sanitizedUsers = users
+      .map(user => {
+        const plan = subMap.get(user._id.toString()) || "free";
+        const isFreeCategory = freeCatUserIds.has(user._id.toString());
+        if (plan === "free" && user.role === "society service" && !isFreeCategory) {
+          return {
+            ...user,
+            mobileNumber: "",
+            whatsappNumber: "",
+            email: "",
+            isFreePlan: true
+          };
+        }
         return {
           ...user,
-          mobileNumber: "",
-          whatsappNumber: "",
-          email: "",
-          isFreePlan: true
+          isFreePlan: false
         };
-      }
-      return {
-        ...user,
-        isFreePlan: false
-      };
-    });
+      })
+      .sort((a, b) => {
+        const sa = a.serialNumber > 0 ? Number(a.serialNumber) : Number.MAX_SAFE_INTEGER;
+        const sb = b.serialNumber > 0 ? Number(b.serialNumber) : Number.MAX_SAFE_INTEGER;
+        if (sa !== sb) return sa - sb;
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      });
 
     return res.json({ users: sanitizedUsers });
   } catch (err) {
@@ -1370,7 +1377,7 @@ export const getSocietyServiceUsersByLocation = async (req, res) => {
       filter,
       `fullName mobileNumber whatsappNumber email registrationID
        profileImage role serviceCategory experience tatkalEnabled
-       pincode address otherCharges serviceCharge`
+       pincode address otherCharges serviceCharge serialNumber createdAt`
     )
       .populate("serviceCategory", "name description")
       .sort({ createdAt: -1 })
@@ -1399,7 +1406,7 @@ export const getSocietyServiceUsersByLocation = async (req, res) => {
         match: { isBlocked: false, role: "society service" },
         select: `fullName mobileNumber whatsappNumber email registrationID
                  profileImage role serviceCategory experience tatkalEnabled
-                 pincode address otherCharges serviceCharge`,
+                 pincode address otherCharges serviceCharge serialNumber createdAt`,
         populate: {
           path: "serviceCategory",
           select: "name description"
@@ -1441,23 +1448,30 @@ export const getSocietyServiceUsersByLocation = async (req, res) => {
     const allUserIdStrs = allUsers.map(u => u._id.toString());
     const freeCatUserIds = await getFreeCategoryUserIds(allUserIdStrs);
 
-    const sanitizedUsers = allUsers.map(user => {
-      const plan = subMap.get(user._id.toString()) || "free";
-      const isFreeCategory = freeCatUserIds.has(user._id.toString());
-      if (plan === "free" && user.role === "society service" && !isFreeCategory) {
+    const sanitizedUsers = allUsers
+      .map(user => {
+        const plan = subMap.get(user._id.toString()) || "free";
+        const isFreeCategory = freeCatUserIds.has(user._id.toString());
+        if (plan === "free" && user.role === "society service" && !isFreeCategory) {
+          return {
+            ...user,
+            mobileNumber: "",
+            whatsappNumber: "",
+            email: "",
+            isFreePlan: true
+          };
+        }
         return {
           ...user,
-          mobileNumber: "",
-          whatsappNumber: "",
-          email: "",
-          isFreePlan: true
+          isFreePlan: false
         };
-      }
-      return {
-        ...user,
-        isFreePlan: false
-      };
-    });
+      })
+      .sort((a, b) => {
+        const sa = a.serialNumber > 0 ? Number(a.serialNumber) : Number.MAX_SAFE_INTEGER;
+        const sb = b.serialNumber > 0 ? Number(b.serialNumber) : Number.MAX_SAFE_INTEGER;
+        if (sa !== sb) return sa - sb;
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      });
 
     console.log(`✅ Found ${allUsers.length} users for pincode ${pincode}`);
 
@@ -1498,23 +1512,30 @@ export const getUsersForMap = async (req, res) => {
 
     const freeCatUserIds = await getFreeCategoryUserIds(allUserIds);
 
-    const sanitizedUsers = users.map(user => {
-      const plan = subMap.get(user._id.toString()) || "free";
-      const isFreeCategory = freeCatUserIds.has(user._id.toString());
-      if (plan === "free" && user.role === "society service" && !isFreeCategory) {
+    const sanitizedUsers = users
+      .map(user => {
+        const plan = subMap.get(user._id.toString()) || "free";
+        const isFreeCategory = freeCatUserIds.has(user._id.toString());
+        if (plan === "free" && user.role === "society service" && !isFreeCategory) {
+          return {
+            ...user,
+            mobileNumber: "",
+            whatsappNumber: "",
+            email: "",
+            isFreePlan: true
+          };
+        }
         return {
           ...user,
-          mobileNumber: "",
-          whatsappNumber: "",
-          email: "",
-          isFreePlan: true
+          isFreePlan: false
         };
-      }
-      return {
-        ...user,
-        isFreePlan: false
-      };
-    });
+      })
+      .sort((a, b) => {
+        const sa = a.serialNumber > 0 ? Number(a.serialNumber) : Number.MAX_SAFE_INTEGER;
+        const sb = b.serialNumber > 0 ? Number(b.serialNumber) : Number.MAX_SAFE_INTEGER;
+        if (sa !== sb) return sa - sb;
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      });
 
     return res.json({ users: sanitizedUsers });
   } catch (err) {
@@ -1536,6 +1557,41 @@ export const saveFcmToken = async (req, res) => {
     return res.json({ message: "FCM token saved successfully" });
   } catch (err) {
     console.error("saveFcmToken error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ✅ Admin-only: Bulk update serialNumber for service providers
+export const reorderProviders = async (req, res) => {
+  try {
+    if (req.user?.role && req.user.role !== "admin") {
+      return res.status(403).json({ message: "Only Admin can reorder providers" });
+    }
+
+    const { updates } = req.body;
+    if (!Array.isArray(updates) || updates.length === 0) {
+      return res.status(400).json({ message: "updates array is required" });
+    }
+
+    const ops = updates
+      .filter((u) => u?.userId)
+      .map((u) => ({
+        updateOne: {
+          filter: { _id: u.userId },
+          update: { $set: { serialNumber: Number(u.serialNumber) || 0 } },
+        },
+      }));
+
+    if (ops.length > 0) {
+      await User.bulkWrite(ops);
+    }
+
+    return res.json({
+      message: "Provider sequence updated successfully",
+      updatedCount: ops.length,
+    });
+  } catch (err) {
+    console.error("reorderProviders error:", err);
     return res.status(500).json({ message: "Server error" });
   }
 };

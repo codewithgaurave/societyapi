@@ -1,10 +1,18 @@
 // controllers/serviceCategoryController.js
 import ServiceCategory from "../models/ServiceCategory.js";
 
+const sortBySerial = (items = []) =>
+  [...items].sort((a, b) => {
+    const sa = a?.serialNumber > 0 ? Number(a.serialNumber) : Number.MAX_SAFE_INTEGER;
+    const sb = b?.serialNumber > 0 ? Number(b.serialNumber) : Number.MAX_SAFE_INTEGER;
+    if (sa !== sb) return sa - sb;
+    return new Date(a?.createdAt || 0) - new Date(b?.createdAt || 0);
+  });
+
 // Create category (Admin-only via JWT)
 export const createServiceCategory = async (req, res) => {
   try {
-    const { name, description, isFree } = req.body;
+    const { name, description, isFree, serialNumber = 0 } = req.body;
 
     if (!name) {
       return res.status(400).json({ message: "name is required" });
@@ -17,7 +25,12 @@ export const createServiceCategory = async (req, res) => {
         .json({ message: "Service category with this name already exists" });
     }
 
-    const category = await ServiceCategory.create({ name, description, isFree: isFree === true });
+    const category = await ServiceCategory.create({
+      name,
+      description,
+      isFree: isFree === true,
+      serialNumber: Number(serialNumber) || 0,
+    });
 
     return res.status(201).json({
       message: "Service category created successfully",
@@ -33,7 +46,7 @@ export const createServiceCategory = async (req, res) => {
 export const listServiceCategories = async (_req, res) => {
   try {
     const categories = await ServiceCategory.find({ isActive: true }).lean();
-    return res.json({ categories });
+    return res.json({ categories: sortBySerial(categories) });
   } catch (err) {
     console.error("listServiceCategories error:", err);
     return res.status(500).json({ message: "Server error" });
@@ -59,11 +72,18 @@ export const getServiceCategoryById = async (req, res) => {
 export const updateServiceCategory = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, description, isActive, isFree } = req.body;
+    const { name, description, isActive, isFree, serialNumber } = req.body;
+
+    const updateData = {};
+    if (name !== undefined) updateData.name = name;
+    if (description !== undefined) updateData.description = description;
+    if (isActive !== undefined) updateData.isActive = isActive;
+    if (isFree !== undefined) updateData.isFree = isFree;
+    if (serialNumber !== undefined) updateData.serialNumber = Number(serialNumber) || 0;
 
     const category = await ServiceCategory.findByIdAndUpdate(
       id,
-      { name, description, isActive, isFree },
+      updateData,
       { new: true, runValidators: true }
     );
 
