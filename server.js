@@ -30,6 +30,7 @@ import planRoutes from "./routes/planRoutes.js";
 import employeeRoutes from "./routes/employeeRoutes.js";
 import communityRoutes from "./routes/communityRoutes.js";
 import communityCategoryRoutes from "./routes/communityCategoryRoutes.js";
+import employeeSheetRoutes from "./routes/employeeSheetRoutes.js";
 
 const app = express();
 
@@ -82,6 +83,7 @@ app.use("/api/app-version", appVersionRoutes);
 app.use("/api/employees", employeeRoutes);
 app.use("/api/community", communityRoutes);
 app.use("/api/community-categories", communityCategoryRoutes);
+app.use("/api/employee-sheet", employeeSheetRoutes);
 
 // Health / root
 app.get("/", (_req, res) => res.send("✅ API is running..."));
