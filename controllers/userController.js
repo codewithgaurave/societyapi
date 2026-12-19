@@ -1595,3 +1595,59 @@ export const reorderProviders = async (req, res) => {
     return res.status(500).json({ message: "Server error" });
   }
 };
+
+// ✅ SOS Alert: Send urgent notification to all users with the same societyCode
+export const sendSocietySos = async (req, res) => {
+  try {
+    const userId = req.user?.sub || req.user?._id || req.user?.id;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+    const sender = await User.findById(userId).lean();
+    if (!sender) return res.status(404).json({ message: "User not found" });
+
+    const societyCode = sender.societyCode ? sender.societyCode.trim().toUpperCase() : "";
+    if (!societyCode) {
+      return res.status(400).json({
+        message: "Please set your Society Code in your profile before sending an SOS alert.",
+      });
+    }
+
+    const targets = await User.find({
+      societyCode,
+      fcmToken: { $exists: true, $ne: null },
+      isBlocked: false,
+    })
+      .select("fcmToken")
+      .lean();
+
+    const tokens = targets
+      .map((u) => u.fcmToken)
+      .filter((t) => t && typeof t === "string" && t.trim().length > 0);
+
+    if (tokens.length > 0) {
+      const locationText = sender.address ? ` (${sender.address})` : "";
+      const phoneText = sender.mobileNumber ? ` | Call: ${sender.mobileNumber}` : "";
+      await sendMulticastNotification(
+        tokens,
+        `🚨 SOS EMERGENCY ALERT!`,
+        `${sender.fullName || "Society Member"}${locationText} needs urgent help!${phoneText}`,
+        {
+          type: "sos_alert",
+          societyCode,
+          senderName: sender.fullName || "",
+          senderPhone: String(sender.mobileNumber || ""),
+          senderAddress: sender.address || "",
+        }
+      );
+    }
+
+    return res.json({
+      message: `SOS alert sent to ${tokens.length} phone(s) in society ${societyCode}`,
+      societyCode,
+      notifiedCount: tokens.length,
+    });
+  } catch (err) {
+    console.error("sendSocietySos error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};

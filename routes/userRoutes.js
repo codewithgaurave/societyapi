@@ -22,6 +22,7 @@ import {
   getUsersForMap,
   saveFcmToken,
   reorderProviders,
+  sendSocietySos,
 } from "../controllers/userController.js";
 import { requireAuth } from "../middleware/auth.js";
 import { uploadUserFields } from "../config/cloudinary.js";
@@ -70,6 +71,7 @@ router.delete("/me", requireAuth, deleteMyAccount);
 // 🔹 User: toggle tatkal seva
 router.patch("/me/tatkal", requireAuth, setMyTatkalStatus);
 router.post("/me/fcm-token", requireAuth, saveFcmToken);
+router.post("/sos", requireAuth, sendSocietySos);
 
 // 🔹 Admin: bulk reorder service providers
 router.post("/admin/reorder-providers", requireAuth, reorderProviders);
