@@ -1627,6 +1627,10 @@ export const sendSocietySos = async (req, res) => {
     if (tokens.length > 0) {
       const locationText = sender.address ? ` (${sender.address})` : "";
       const phoneText = sender.mobileNumber ? ` | Call: ${sender.mobileNumber}` : "";
+      const sentAtIST = new Date().toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour12: true,
+      });
       await sendMulticastNotification(
         tokens,
         `🚨 SOS EMERGENCY ALERT!`,
@@ -1634,9 +1638,14 @@ export const sendSocietySos = async (req, res) => {
         {
           type: "sos_alert",
           societyCode,
-          senderName: sender.fullName || "",
+          senderName: sender.fullName || "Society Member",
           senderPhone: String(sender.mobileNumber || ""),
+          senderWhatsapp: String(sender.whatsappNumber || sender.mobileNumber || ""),
           senderAddress: sender.address || "",
+          senderCity: sender.city || "",
+          senderPincode: String(sender.pincode || ""),
+          senderRegId: sender.registrationID || "",
+          sentAtIST,
         }
       );
     }

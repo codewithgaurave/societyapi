@@ -69,11 +69,19 @@ export const sendMulticastNotification = async (fcmTokens, title, body, data = {
 
   try {
     const stringData = sanitizeData(data);
+    const isSos = stringData.type === "sos_alert";
     const response = await admin.messaging().sendEachForMulticast({
       tokens: validTokens,
       notification: { title, body },
       data: stringData,
-      android: { priority: "high" },
+      android: {
+        priority: "high",
+        notification: {
+          channelId: isSos ? "sos_alarm_channel_v2" : "high_importance_channel",
+          clickAction: "FLUTTER_NOTIFICATION_CLICK",
+          ...(isSos ? { color: "#DC2626", tag: "sos_alert" } : {}),
+        },
+      },
       apns: { payload: { aps: { sound: "default", badge: 1 } } },
     });
     console.log(`📲 FCM Multicast Sent: ${response.successCount} succeeded, ${response.failureCount} failed out of ${validTokens.length} tokens.`);
