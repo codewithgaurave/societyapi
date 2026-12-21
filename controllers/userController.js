@@ -14,6 +14,7 @@ import Availability from "../models/Availability.js";
 import Holiday from "../models/Holiday.js";
 import ServiceTemplate from "../models/ServiceTemplate.js";
 import ServiceCategory from "../models/ServiceCategory.js";
+import SosAlert from "../models/SosAlert.js";
 
 import { sendMulticastNotification } from "../services/notificationService.js";
 
@@ -1624,27 +1625,43 @@ export const sendSocietySos = async (req, res) => {
       .map((u) => u.fcmToken)
       .filter((t) => t && typeof t === "string" && t.trim().length > 0);
 
+    const sentAtIST = new Date().toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour12: true,
+    });
+
+    const alertDoc = await SosAlert.create({
+      sender: sender._id,
+      societyCode,
+      senderName: sender.fullName || "Society Member",
+      senderPhone: String(sender.mobileNumber || ""),
+      senderWhatsapp: String(sender.whatsappNumber || sender.mobileNumber || ""),
+      senderAddress: sender.address || "",
+      senderCity: sender.city || "",
+      senderPincode: String(sender.pincode || ""),
+      senderRegId: sender.registrationID || "",
+      sentAtIST,
+      notifiedCount: tokens.length,
+    });
+
     if (tokens.length > 0) {
       const locationText = sender.address ? ` (${sender.address})` : "";
       const phoneText = sender.mobileNumber ? ` | Call: ${sender.mobileNumber}` : "";
-      const sentAtIST = new Date().toLocaleString("en-IN", {
-        timeZone: "Asia/Kolkata",
-        hour12: true,
-      });
       await sendMulticastNotification(
         tokens,
         `🚨 SOS EMERGENCY ALERT!`,
         `${sender.fullName || "Society Member"}${locationText} needs urgent help!${phoneText}`,
         {
           type: "sos_alert",
+          sosId: alertDoc._id.toString(),
           societyCode,
-          senderName: sender.fullName || "Society Member",
-          senderPhone: String(sender.mobileNumber || ""),
-          senderWhatsapp: String(sender.whatsappNumber || sender.mobileNumber || ""),
-          senderAddress: sender.address || "",
-          senderCity: sender.city || "",
-          senderPincode: String(sender.pincode || ""),
-          senderRegId: sender.registrationID || "",
+          senderName: alertDoc.senderName,
+          senderPhone: alertDoc.senderPhone,
+          senderWhatsapp: alertDoc.senderWhatsapp,
+          senderAddress: alertDoc.senderAddress,
+          senderCity: alertDoc.senderCity,
+          senderPincode: alertDoc.senderPincode,
+          senderRegId: alertDoc.senderRegId,
           sentAtIST,
         }
       );
@@ -1654,9 +1671,36 @@ export const sendSocietySos = async (req, res) => {
       message: `SOS alert sent to ${tokens.length} phone(s) in society ${societyCode}`,
       societyCode,
       notifiedCount: tokens.length,
+      alert: alertDoc,
     });
   } catch (err) {
     console.error("sendSocietySos error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ✅ Get recent SOS Alerts for the logged-in user's societyCode
+export const getSocietySosAlerts = async (req, res) => {
+  try {
+    const userId = req.user?.sub || req.user?._id || req.user?.id;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+    const user = await User.findById(userId).select("societyCode").lean();
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    const societyCode = user.societyCode ? user.societyCode.trim().toUpperCase() : "";
+    if (!societyCode) {
+      return res.json({ alerts: [], societyCode: "" });
+    }
+
+    const alerts = await SosAlert.find({ societyCode })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+
+    return res.json({ alerts, societyCode });
+  } catch (err) {
+    console.error("getSocietySosAlerts error:", err);
     return res.status(500).json({ message: "Server error" });
   }
 };
