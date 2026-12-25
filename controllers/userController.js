@@ -486,6 +486,20 @@ export const updateMyProfile = async (req, res) => {
     if (serviceCharge !== undefined) updates.serviceCharge = serviceCharge;
     if (otherCharges !== undefined) updates.otherCharges = otherCharges; // ✅ Changed
     if (societyCode !== undefined) updates.societyCode = societyCode ? societyCode.trim().toUpperCase() : null;
+    if (empCode !== undefined) {
+      const cleanEmp = empCode ? String(empCode).trim().toUpperCase() : "";
+      if (cleanEmp) {
+        const empObj = await Employee.findOne({ empCode: cleanEmp }).lean();
+        if (!empObj) {
+          return res.status(400).json({ message: "Invalid Employee Code. No matching employee found." });
+        }
+        updates.empCode = empObj.empCode;
+        updates.onboardedBy = empObj._id;
+      } else {
+        updates.empCode = null;
+        updates.onboardedBy = null;
+      }
+    }
 
     // password change (optional)
     if (password) {
@@ -1040,6 +1054,7 @@ export const adminUpdateUser = async (req, res) => {
       isRwaUser,
       tatkalEnabled,
       societyCode,
+      empCode,
     } = req.body;
 
     const updates = {};
@@ -1067,6 +1082,20 @@ export const adminUpdateUser = async (req, res) => {
     if (isRwaUser !== undefined) updates.isRwaUser = !!isRwaUser;
     if (tatkalEnabled !== undefined) updates.tatkalEnabled = !!tatkalEnabled;
     if (societyCode !== undefined) updates.societyCode = societyCode ? societyCode.trim().toUpperCase() : null;
+    if (empCode !== undefined) {
+      const cleanEmp = empCode ? String(empCode).trim().toUpperCase() : "";
+      if (cleanEmp) {
+        const empObj = await Employee.findOne({ empCode: cleanEmp }).lean();
+        if (!empObj) {
+          return res.status(400).json({ message: "Invalid Employee Code. No matching employee found." });
+        }
+        updates.empCode = empObj.empCode;
+        updates.onboardedBy = empObj._id;
+      } else {
+        updates.empCode = null;
+        updates.onboardedBy = null;
+      }
+    }
 
     if (password) {
       const hash = await bcrypt.hash(password, SALT_ROUNDS);
