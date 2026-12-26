@@ -5,6 +5,11 @@ const adminSchema = new mongoose.Schema(
     adminId: { type: String, required: true, unique: true, index: true },
     password: { type: String, required: true, select: false },
     name: { type: String, default: "" },
+    panelType: {
+      type: String,
+      enum: ["admin", "operator", "both"],
+      default: "both",
+    },
     tokenVersion: { type: Number, default: 0, select: false },
 
     // IST timestamps

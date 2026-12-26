@@ -58,11 +58,9 @@ export const createAdmin = async (req, res) => {
   }
 };
 
-// Login Admin
+// Login Admin / Operator (panelType: "admin" | "operator")
 export const loginAdmin = async (req, res) => {
   try {
-    // console.log("loginAdmin body:", req.body);
-
     if (!req.body || Object.keys(req.body).length === 0) {
       return res.status(400).json({
         message:
@@ -70,7 +68,7 @@ export const loginAdmin = async (req, res) => {
       });
     }
 
-    const { adminId, password } = req.body;
+    const { adminId, password, panelType } = req.body;
 
     if (!adminId || !password) {
       return res
@@ -84,6 +82,18 @@ export const loginAdmin = async (req, res) => {
     if (!admin)
       return res.status(401).json({ message: "Invalid credentials." });
 
+    // Enforce separate panel credentials when panelType is specified
+    if (panelType === "admin" && admin.panelType !== "admin") {
+      return res.status(403).json({
+        message: "Please use Admin Panel credentials to log in here.",
+      });
+    }
+    if (panelType === "operator" && admin.panelType !== "operator") {
+      return res.status(403).json({
+        message: "Please use User/Operator Panel credentials to log in here.",
+      });
+    }
+
     const ok = await bcrypt.compare(password, admin.password);
     if (!ok) return res.status(401).json({ message: "Invalid credentials." });
 
@@ -94,6 +104,7 @@ export const loginAdmin = async (req, res) => {
       admin: {
         adminId: admin.adminId,
         name: admin.name,
+        panelType: admin.panelType,
         id: admin._id,
       },
       token,
@@ -101,6 +112,106 @@ export const loginAdmin = async (req, res) => {
   } catch (err) {
     console.error("loginAdmin error:", err);
     return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// Update own Admin / Operator credentials (User ID and/or Password)
+export const updateMyAdminCredentials = async (req, res) => {
+  try {
+    const id = req.user?.sub;
+    if (!id) return res.status(401).json({ message: "Unauthorized" });
+
+    const { currentPassword, newAdminId, newPassword } = req.body;
+    if (!currentPassword) {
+      return res.status(400).json({ message: "Current password is required." });
+    }
+    if (!newAdminId?.trim() && !newPassword?.trim()) {
+      return res.status(400).json({
+        message: "Provide a new User ID or new Password to update.",
+      });
+    }
+
+    const admin = await Admin.findById(id).select("+password +tokenVersion");
+    if (!admin) return res.status(404).json({ message: "Account not found." });
+
+    const ok = await bcrypt.compare(currentPassword, admin.password);
+    if (!ok) {
+      return res.status(401).json({ message: "Current password is incorrect." });
+    }
+
+    if (newAdminId && newAdminId.trim() && newAdminId.trim() !== admin.adminId) {
+      const taken = await Admin.findOne({
+        adminId: newAdminId.trim(),
+        _id: { $ne: admin._id },
+      }).lean();
+      if (taken) {
+        return res.status(409).json({ message: "This User ID is already in use." });
+      }
+      admin.adminId = newAdminId.trim();
+    }
+
+    if (newPassword && newPassword.trim()) {
+      if (newPassword.trim().length < 6) {
+        return res.status(400).json({
+          message: "New password must be at least 6 characters.",
+        });
+      }
+      admin.password = await bcrypt.hash(newPassword.trim(), SALT_ROUNDS);
+    }
+
+    await admin.save();
+
+    return res.json({
+      message: "Credentials updated successfully",
+      admin: {
+        adminId: admin.adminId,
+        name: admin.name,
+        panelType: admin.panelType,
+        id: admin._id,
+      },
+    });
+  } catch (err) {
+    console.error("updateMyAdminCredentials error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// Ensure default separate Admin & Operator accounts exist
+export const ensureDefaultPanelAccounts = async () => {
+  try {
+    const adminExists = await Admin.findOne({ panelType: "admin" }).lean();
+    if (!adminExists) {
+      const hash = await bcrypt.hash("HoodlyAdmin@2026", SALT_ROUNDS);
+      await Admin.findOneAndUpdate(
+        { adminId: "hoodly_admin" },
+        {
+          adminId: "hoodly_admin",
+          password: hash,
+          name: "Hoodly Super Admin",
+          panelType: "admin",
+        },
+        { upsert: true, new: true }
+      );
+      console.log("✅ Seeded Admin Panel account: hoodly_admin");
+    }
+
+    const operatorExists = await Admin.findOne({ panelType: "operator" }).lean();
+    if (!operatorExists) {
+      const hash = await bcrypt.hash("HoodlyUser@2026", SALT_ROUNDS);
+      await Admin.findOneAndUpdate(
+        { adminId: "hoodly_operator" },
+        {
+          adminId: "hoodly_operator",
+          password: hash,
+          name: "Hoodly User Panel Operator",
+          panelType: "operator",
+        },
+        { upsert: true, new: true }
+      );
+      console.log("✅ Seeded Operator Panel account: hoodly_operator");
+    }
+  } catch (err) {
+    console.error("ensureDefaultPanelAccounts error:", err.message);
   }
 };
 

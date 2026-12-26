@@ -31,6 +31,7 @@ import employeeRoutes from "./routes/employeeRoutes.js";
 import communityRoutes from "./routes/communityRoutes.js";
 import communityCategoryRoutes from "./routes/communityCategoryRoutes.js";
 import employeeSheetRoutes from "./routes/employeeSheetRoutes.js";
+import { ensureDefaultPanelAccounts } from "./controllers/adminController.js";
 
 const app = express();
 
@@ -64,6 +65,7 @@ app.use("/api/users/login", authLimiter);
 
 // Connect DB
 await connectDB();
+await ensureDefaultPanelAccounts();
 
 // Mount routes
 app.use("/api/admin", adminRoutes);
