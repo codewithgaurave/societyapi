@@ -87,6 +87,7 @@ export const registerUser = async (req, res) => {
       empCode, // ✅ Employee Code
       employeeCode, // alternative field name
       societyCode,
+      flatNumber,
       colonyId,
       colony,
     } = req.body;
@@ -245,6 +246,7 @@ export const registerUser = async (req, res) => {
       onboardedBy: onboardedBy,
       colony: colonyId || colony || null,
       societyCode: societyCode ? societyCode.trim().toUpperCase() : null,
+      flatNumber: flatNumber ? String(flatNumber).trim() : null,
       // city: cityData,
       // state: stateData,
     });
@@ -276,6 +278,7 @@ export const registerUser = async (req, res) => {
         state: user.state,
         colony: user.colony,
         societyCode: user.societyCode,
+        flatNumber: user.flatNumber || null,
         isRwaUser: !!user.isRwaUser,
         createdAt: user.createdAt,
       },
@@ -395,6 +398,7 @@ export const loginUser = async (req, res) => {
         state: user.state,
         colony: user.colony,
         societyCode: user.societyCode,
+        flatNumber: user.flatNumber || null,
         isRwaUser: !!user.isRwaUser,
       },
       token,
@@ -462,6 +466,7 @@ export const updateMyProfile = async (req, res) => {
       serviceCharge,
       otherCharges, // ✅ Changed from perHourCharge to otherCharges
       societyCode,
+      flatNumber,
     } = req.body;
 
     const updates = {};
@@ -486,6 +491,7 @@ export const updateMyProfile = async (req, res) => {
     if (serviceCharge !== undefined) updates.serviceCharge = serviceCharge;
     if (otherCharges !== undefined) updates.otherCharges = otherCharges; // ✅ Changed
     if (societyCode !== undefined) updates.societyCode = societyCode ? societyCode.trim().toUpperCase() : null;
+    if (flatNumber !== undefined) updates.flatNumber = flatNumber ? String(flatNumber).trim() : null;
     if (empCode !== undefined) {
       const cleanEmp = empCode ? String(empCode).trim().toUpperCase() : "";
       if (cleanEmp) {
@@ -1054,6 +1060,7 @@ export const adminUpdateUser = async (req, res) => {
       isRwaUser,
       tatkalEnabled,
       societyCode,
+      flatNumber,
       empCode,
     } = req.body;
 
@@ -1082,6 +1089,7 @@ export const adminUpdateUser = async (req, res) => {
     if (isRwaUser !== undefined) updates.isRwaUser = !!isRwaUser;
     if (tatkalEnabled !== undefined) updates.tatkalEnabled = !!tatkalEnabled;
     if (societyCode !== undefined) updates.societyCode = societyCode ? societyCode.trim().toUpperCase() : null;
+    if (flatNumber !== undefined) updates.flatNumber = flatNumber ? String(flatNumber).trim() : null;
     if (empCode !== undefined) {
       const cleanEmp = empCode ? String(empCode).trim().toUpperCase() : "";
       if (cleanEmp) {

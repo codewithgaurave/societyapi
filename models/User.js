@@ -132,6 +132,11 @@ const userSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    flatNumber: {
+      type: String,
+      trim: true,
+      default: null,
+    },
     onboardedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Employee",
