@@ -472,11 +472,21 @@ export const updateMyProfile = async (req, res) => {
     const updates = {};
 
     if (fullName !== undefined) updates.fullName = fullName;
-    if (mobileNumber !== undefined) updates.mobileNumber = mobileNumber;
-    if (whatsappNumber !== undefined) updates.whatsappNumber = whatsappNumber;
-    if (email !== undefined) updates.email = email;
+    if (mobileNumber !== undefined && String(mobileNumber).trim() !== "") {
+      updates.mobileNumber = Number(mobileNumber);
+    }
+    if (whatsappNumber !== undefined) {
+      const cleanWa = String(whatsappNumber).trim();
+      updates.whatsappNumber = cleanWa ? Number(cleanWa) : null;
+    }
+    if (email !== undefined) {
+      const cleanEmail = String(email).trim().toLowerCase();
+      updates.email = cleanEmail || null;
+    }
     if (address !== undefined) updates.address = address;
-    if (pincode !== undefined) updates.pincode = pincode;
+    if (pincode !== undefined && String(pincode).trim() !== "") {
+      updates.pincode = Number(pincode);
+    }
     if (role !== undefined) updates.role = role;
     if (serviceCategory !== undefined) {
       const resolvedCat = await resolveServiceCategoryId(serviceCategory);
@@ -534,7 +544,13 @@ export const updateMyProfile = async (req, res) => {
     });
   } catch (err) {
     console.error("updateMyProfile error:", err);
-    return res.status(500).json({ message: "Server error" });
+    if (err?.code === 11000) {
+      return res.status(409).json({ message: "Mobile number or email already exists" });
+    }
+    if (err?.name === "ValidationError" || err?.name === "CastError") {
+      return res.status(400).json({ message: err.message });
+    }
+    return res.status(500).json({ message: err?.message || "Server error" });
   }
 };
 
@@ -1067,11 +1083,21 @@ export const adminUpdateUser = async (req, res) => {
     const updates = {};
 
     if (fullName !== undefined) updates.fullName = fullName;
-    if (mobileNumber !== undefined) updates.mobileNumber = mobileNumber;
-    if (whatsappNumber !== undefined) updates.whatsappNumber = whatsappNumber;
-    if (email !== undefined) updates.email = email;
+    if (mobileNumber !== undefined && String(mobileNumber).trim() !== "") {
+      updates.mobileNumber = Number(mobileNumber);
+    }
+    if (whatsappNumber !== undefined) {
+      const cleanWa = String(whatsappNumber).trim();
+      updates.whatsappNumber = cleanWa ? Number(cleanWa) : null;
+    }
+    if (email !== undefined) {
+      const cleanEmail = String(email).trim().toLowerCase();
+      updates.email = cleanEmail || null;
+    }
     if (address !== undefined) updates.address = address;
-    if (pincode !== undefined) updates.pincode = pincode;
+    if (pincode !== undefined && String(pincode).trim() !== "") {
+      updates.pincode = Number(pincode);
+    }
     if (role !== undefined) updates.role = role;
     if (serviceCategory !== undefined) {
       const resolvedCat = await resolveServiceCategoryId(serviceCategory);
