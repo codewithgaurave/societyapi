@@ -467,7 +467,8 @@ export const updateMyProfile = async (req, res) => {
       otherCharges, // ✅ Changed from perHourCharge to otherCharges
       societyCode,
       flatNumber,
-    } = req.body;
+      empCode,
+    } = req.body || {};
 
     const updates = {};
 
