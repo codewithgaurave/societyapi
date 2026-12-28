@@ -2,6 +2,9 @@
 import MainCategory from "../models/MainCategory.js";
 import ServiceCategory from "../models/ServiceCategory.js";
 
+const normalizeIconUrl = (url) =>
+  typeof url === "string" ? url.replace(/^http:\/\/api\.hoodly\.co\.in/i, "https://api.hoodly.co.in") : url;
+
 const sortBySerial = (items = []) =>
   [...items].sort((a, b) => {
     const sa = a?.serialNumber > 0 ? Number(a.serialNumber) : Number.MAX_SAFE_INTEGER;
@@ -67,7 +70,15 @@ export const listMainCategoriesPublic = async (_req, res) => {
       })
       .lean();
 
-    return res.json({ mainCategories: sortBySerial(mainCategories) });
+    const normalized = mainCategories.map((mc) => ({
+      ...mc,
+      icon: normalizeIconUrl(mc.icon),
+      serviceCategories: Array.isArray(mc.serviceCategories)
+        ? mc.serviceCategories.map((sc) => ({ ...sc, icon: normalizeIconUrl(sc.icon) }))
+        : mc.serviceCategories,
+    }));
+
+    return res.json({ mainCategories: sortBySerial(normalized) });
   } catch (err) {
     console.error("listMainCategoriesPublic error:", err);
     return res.status(500).json({ message: "Server error" });
@@ -81,7 +92,15 @@ export const listMainCategoriesAdmin = async (_req, res) => {
       .populate("serviceCategories")
       .lean();
 
-    return res.json({ mainCategories: sortBySerial(mainCategories) });
+    const normalized = mainCategories.map((mc) => ({
+      ...mc,
+      icon: normalizeIconUrl(mc.icon),
+      serviceCategories: Array.isArray(mc.serviceCategories)
+        ? mc.serviceCategories.map((sc) => ({ ...sc, icon: normalizeIconUrl(sc.icon) }))
+        : mc.serviceCategories,
+    }));
+
+    return res.json({ mainCategories: sortBySerial(normalized) });
   } catch (err) {
     console.error("listMainCategoriesAdmin error:", err);
     return res.status(500).json({ message: "Server error" });
@@ -188,7 +207,9 @@ export const updateMainCategoryIcon = async (req, res) => {
     if (!req.file) {
       return res.status(400).json({ message: "No icon file uploaded" });
     }
-    const iconUrl = `${req.protocol}://${req.get("host")}/uploads/category-icons/${req.file.filename}`;
+    const host = req.get("host") || "";
+    const proto = host.includes("localhost") || host.startsWith("127.") ? req.protocol : "https";
+    const iconUrl = `${proto}://${host}/uploads/category-icons/${req.file.filename}`;
     const mainCategory = await MainCategory.findByIdAndUpdate(
       id,
       { icon: iconUrl },

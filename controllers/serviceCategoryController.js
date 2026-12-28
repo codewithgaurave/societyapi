@@ -1,6 +1,9 @@
 // controllers/serviceCategoryController.js
 import ServiceCategory from "../models/ServiceCategory.js";
 
+const normalizeIconUrl = (url) =>
+  typeof url === "string" ? url.replace(/^http:\/\/api\.hoodly\.co\.in/i, "https://api.hoodly.co.in") : url;
+
 const sortBySerial = (items = []) =>
   [...items].sort((a, b) => {
     const sa = a?.serialNumber > 0 ? Number(a.serialNumber) : Number.MAX_SAFE_INTEGER;
@@ -46,7 +49,8 @@ export const createServiceCategory = async (req, res) => {
 export const listServiceCategories = async (_req, res) => {
   try {
     const categories = await ServiceCategory.find({ isActive: true }).lean();
-    return res.json({ categories: sortBySerial(categories) });
+    const normalized = categories.map((c) => ({ ...c, icon: normalizeIconUrl(c.icon) }));
+    return res.json({ categories: sortBySerial(normalized) });
   } catch (err) {
     console.error("listServiceCategories error:", err);
     return res.status(500).json({ message: "Server error" });
@@ -108,7 +112,9 @@ export const updateServiceCategoryIcon = async (req, res) => {
     if (!req.file) {
       return res.status(400).json({ message: "No icon file uploaded" });
     }
-    const iconUrl = `${req.protocol}://${req.get("host")}/uploads/category-icons/${req.file.filename}`;
+    const host = req.get("host") || "";
+    const proto = host.includes("localhost") || host.startsWith("127.") ? req.protocol : "https";
+    const iconUrl = `${proto}://${host}/uploads/category-icons/${req.file.filename}`;
     const category = await ServiceCategory.findByIdAndUpdate(
       id,
       { icon: iconUrl },
