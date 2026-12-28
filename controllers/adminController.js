@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
 import Admin from "../models/Admin.js";
+import SystemSetting from "../models/SystemSetting.js";
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "365d";
@@ -226,6 +227,74 @@ export const listAdmins = async (_req, res) => {
   } catch (err) {
     console.error("listAdmins error:", err);
     return res.status(500).json({ message: "Server error" });
+  }
+};
+
+const USER_PANEL_LOCK_SETTING_KEY = "user_panel_lock_key";
+const DEFAULT_USER_PANEL_LOCK_KEY = "HOODLY2026";
+
+// Get current User Panel lock key (Admin Panel only)
+export const getUserPanelLockKey = async (req, res) => {
+  try {
+    const admin = await Admin.findById(req.user?.sub).select("panelType").lean();
+    if (!admin || admin.panelType === "operator") {
+      return res.status(403).json({ message: "Only Admin Panel can view or manage the User Panel lock key." });
+    }
+    const doc = await SystemSetting.findOne({ key: USER_PANEL_LOCK_SETTING_KEY }).lean();
+    const lockKey = doc?.value ? String(doc.value).trim() : DEFAULT_USER_PANEL_LOCK_KEY;
+    return res.json({ lockKey });
+  } catch (err) {
+    console.error("getUserPanelLockKey error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// Update User Panel lock key (Admin Panel only)
+export const updateUserPanelLockKey = async (req, res) => {
+  try {
+    const admin = await Admin.findById(req.user?.sub).select("panelType").lean();
+    if (!admin || admin.panelType === "operator") {
+      return res.status(403).json({ message: "Only Admin Panel can change the User Panel lock key." });
+    }
+    const nextKey = String(req.body?.lockKey || "").trim();
+    if (nextKey.length < 4) {
+      return res.status(400).json({ message: "Lock key must be at least 4 characters." });
+    }
+    await SystemSetting.findOneAndUpdate(
+      { key: USER_PANEL_LOCK_SETTING_KEY },
+      {
+        key: USER_PANEL_LOCK_SETTING_KEY,
+        value: nextKey,
+        description: "Unlock key for User/Operator Panel sections",
+      },
+      { upsert: true, new: true }
+    );
+    return res.json({
+      message: "User Panel lock key updated successfully",
+      lockKey: nextKey,
+    });
+  } catch (err) {
+    console.error("updateUserPanelLockKey error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// Verify User Panel lock key (called from User/Operator Panel)
+export const verifyUserPanelLockKey = async (req, res) => {
+  try {
+    const entered = String(req.body?.code || "").trim().toUpperCase();
+    if (!entered) {
+      return res.status(400).json({ valid: false, message: "Unlock code is required." });
+    }
+    const doc = await SystemSetting.findOne({ key: USER_PANEL_LOCK_SETTING_KEY }).lean();
+    const expected = (doc?.value ? String(doc.value).trim() : DEFAULT_USER_PANEL_LOCK_KEY).toUpperCase();
+    if (entered === expected) {
+      return res.json({ valid: true });
+    }
+    return res.status(403).json({ valid: false, message: "Invalid unlock code. Please contact Admin." });
+  } catch (err) {
+    console.error("verifyUserPanelLockKey error:", err);
+    return res.status(500).json({ valid: false, message: "Server error" });
   }
 };
 
