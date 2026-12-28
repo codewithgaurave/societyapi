@@ -416,7 +416,7 @@ export const deleteComment = async (req, res) => {
 // ✅ Admin: Get all posts (society-wise filter optional)
 export const adminGetPosts = async (req, res) => {
   try {
-    const { type, colonyId, pincode, page = 1, limit = 20, isActive, status } = req.query;
+    const { type, colonyId, pincode, societyCode, city, search, page = 1, limit = 20, isActive, status } = req.query;
     const skip = (parseInt(page) - 1) * parseInt(limit);
     const autoDeleteHours = await getAutoDeleteHours();
     const cutoffDate = autoDeleteHours > 0 ? new Date(Date.now() - autoDeleteHours * 60 * 60 * 1000) : null;
@@ -425,7 +425,42 @@ export const adminGetPosts = async (req, res) => {
     if (isActive !== undefined) filter.isActive = isActive === "true";
     if (type && type !== "all") filter.type = type;
     if (colonyId && mongoose.Types.ObjectId.isValid(colonyId)) filter.colony = colonyId;
-    if (pincode) filter.pincode = Number(pincode);
+    if (pincode && String(pincode).trim()) {
+      const cleanPin = String(pincode).trim();
+      const numPin = Number(cleanPin);
+      if (!Number.isNaN(numPin)) filter.pincode = numPin;
+    }
+    if (societyCode && String(societyCode).trim() && societyCode !== "all") {
+      filter.societyCode = String(societyCode).trim().toUpperCase();
+    }
+    if (city && String(city).trim() && city !== "all") {
+      const escapedCity = String(city).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const cityRegex = new RegExp(escapedCity, "i");
+      const matchingColonies = await Colony.find({ city: cityRegex }).select("_id").lean();
+      const colonyIds = matchingColonies.map((c) => c._id);
+      filter.$and = filter.$and || [];
+      filter.$and.push({
+        $or: [
+          { colony: { $in: colonyIds } },
+          { city: cityRegex },
+        ],
+      });
+    }
+    if (search && String(search).trim()) {
+      const q = String(search).trim();
+      const escapedQ = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const qRegex = new RegExp(escapedQ, "i");
+      const orConds = [
+        { title: qRegex },
+        { description: qRegex },
+        { societyCode: qRegex },
+      ];
+      if (/^\d+$/.test(q)) {
+        orConds.push({ pincode: Number(q) });
+      }
+      filter.$and = filter.$and || [];
+      filter.$and.push({ $or: orConds });
+    }
 
     if (status === "expired" && cutoffDate) {
       filter.createdAt = { $lt: cutoffDate };
@@ -437,7 +472,7 @@ export const adminGetPosts = async (req, res) => {
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(parseInt(limit))
-      .populate("author", "fullName profileImage pincode")
+      .populate("author", "fullName profileImage pincode societyCode city")
       .populate("colony", "name city pincode")
       .lean();
 
