@@ -515,3 +515,89 @@ export const adminToggleUserAvailability = async (req, res) => {
     return res.status(500).json({ message: "Server error" });
   }
 };
+
+// ✅ Admin: Add availability slot for any service provider
+// POST /api/availability/admin/user/:userId
+export const adminAddAvailabilityForUser = async (req, res) => {
+  try {
+    if (!req.user || !req.user.adminId) {
+      return res.status(403).json({ message: "Admins only" });
+    }
+
+    const { userId } = req.params;
+    const {
+      availabilityType = "always",
+      date,
+      startDate,
+      endDate,
+      startTime = "09:00",
+      endTime = "21:00",
+      isAvailable = true,
+      notes = "",
+      colonyIds = [],
+      pincode,
+      address,
+    } = req.body || {};
+
+    if (!isValidTime(startTime) || !isValidTime(endTime)) {
+      return res.status(400).json({ message: "startTime/endTime HH:mm format mein hona chahiye" });
+    }
+    if (!["single", "range", "always"].includes(availabilityType)) {
+      return res.status(400).json({ message: "availabilityType: single, range, ya always hona chahiye" });
+    }
+
+    const user = await User.findById(userId).lean();
+    if (!user) return res.status(404).json({ message: "Service provider not found" });
+
+    const docData = {
+      user: userId,
+      availabilityType,
+      startTime,
+      endTime,
+      isAvailable: !!isAvailable,
+      notes: String(notes || "").trim(),
+      colonies: normalizeColonyIds(colonyIds),
+      pincode: pincode ? String(pincode).trim() : user.pincode ? String(user.pincode).trim() : "",
+      address: address ? String(address).trim() : user.address || "",
+    };
+
+    if (availabilityType === "single" && date) {
+      docData.date = new Date(date);
+    } else if (availabilityType === "range") {
+      if (startDate) docData.startDate = new Date(startDate);
+      if (endDate) docData.endDate = new Date(endDate);
+    }
+
+    const created = await Availability.create(docData);
+    const populated = await Availability.findById(created._id)
+      .populate("user", "fullName mobileNumber role serviceCategory tatkalEnabled pincode")
+      .populate("colonies", "name city pincode")
+      .lean();
+
+    return res.status(201).json({
+      message: "Availability added successfully",
+      availability: populated,
+    });
+  } catch (err) {
+    console.error("adminAddAvailabilityForUser error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ✅ Admin: Delete any availability slot
+// DELETE /api/availability/admin/:id
+export const adminDeleteAvailability = async (req, res) => {
+  try {
+    if (!req.user || !req.user.adminId) {
+      return res.status(403).json({ message: "Admins only" });
+    }
+    const deleted = await Availability.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ message: "Availability slot not found" });
+    }
+    return res.json({ message: "Availability deleted successfully" });
+  } catch (err) {
+    console.error("adminDeleteAvailability error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};

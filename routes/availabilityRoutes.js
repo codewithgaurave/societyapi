@@ -9,6 +9,8 @@ import {
   getAvailabilityByUserId,
   getAvailabilityById,
   adminToggleUserAvailability,
+  adminAddAvailabilityForUser,
+  adminDeleteAvailability,
 } from "../controllers/availabilityController.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireActiveSubscription } from "../middleware/requireSubscription.js";
@@ -36,7 +38,9 @@ router.put("/:id", requireAuth, requireActiveSubscription, updateAvailability);
 // 🔹 Delete availability — requires basic+ plan
 router.delete("/:id", requireAuth, requireActiveSubscription, deleteAvailability);
 
-// 🔹 Admin toggle worker availability
+// 🔹 Admin availability management
 router.patch("/admin/toggle/:userId", requireAuth, adminToggleUserAvailability);
+router.post("/admin/user/:userId", requireAuth, adminAddAvailabilityForUser);
+router.delete("/admin/:id", requireAuth, adminDeleteAvailability);
 
 export default router;
