@@ -549,6 +549,13 @@ export const adminAddAvailabilityForUser = async (req, res) => {
     const user = await User.findById(userId).lean();
     if (!user) return res.status(404).json({ message: "Service provider not found" });
 
+    const rawPin = pincode !== undefined && String(pincode).trim() !== ""
+      ? String(pincode).trim()
+      : user.pincode
+      ? String(user.pincode).trim()
+      : "";
+    const parsedPin = rawPin && !Number.isNaN(Number(rawPin)) ? Number(rawPin) : undefined;
+
     const docData = {
       user: userId,
       availabilityType,
@@ -557,7 +564,7 @@ export const adminAddAvailabilityForUser = async (req, res) => {
       isAvailable: !!isAvailable,
       notes: String(notes || "").trim(),
       colonies: normalizeColonyIds(colonyIds),
-      pincode: pincode ? String(pincode).trim() : user.pincode ? String(user.pincode).trim() : "",
+      ...(parsedPin !== undefined ? { pincode: parsedPin } : {}),
       address: address ? String(address).trim() : user.address || "",
     };
 
