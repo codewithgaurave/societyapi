@@ -23,6 +23,7 @@ export const createPlan = async (req, res) => {
       price,
       durationDays,
       features,
+      customLimits,
       limits,
       isActive,
     } = req.body;
@@ -43,6 +44,7 @@ export const createPlan = async (req, res) => {
       price,
       durationDays,
       features,
+      customLimits,
       limits,
       isActive,
     });
@@ -66,7 +68,7 @@ export const updatePlan = async (req, res) => {
     // Update fields dynamically
     const fieldsToUpdate = [
       "name", "displayName", "userType", "price", 
-      "durationDays", "features", "limits", "isActive"
+      "durationDays", "features", "customLimits", "limits", "isActive"
     ];
 
     fieldsToUpdate.forEach((field) => {

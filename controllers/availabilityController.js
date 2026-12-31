@@ -516,6 +516,28 @@ export const adminToggleUserAvailability = async (req, res) => {
   }
 };
 
+// Helper to parse multiple PIN codes from array or comma/space-separated string
+const parsePincodesList = (pincodesInput, singlePincode, fallbackPincode) => {
+  const rawList = [];
+  if (Array.isArray(pincodesInput)) {
+    rawList.push(...pincodesInput);
+  } else if (typeof pincodesInput === "string" && pincodesInput.trim()) {
+    rawList.push(...pincodesInput.split(/[,\s]+/));
+  }
+  if (singlePincode !== undefined && String(singlePincode).trim() !== "") {
+    rawList.push(String(singlePincode).trim());
+  }
+  if (rawList.length === 0 && fallbackPincode) {
+    rawList.push(String(fallbackPincode).trim());
+  }
+  const nums = rawList
+    .map((v) => String(v || "").trim())
+    .filter((v) => /^\d{6}$/.test(v) || (/^\d+$/.test(v) && v.length >= 4))
+    .map((v) => Number(v))
+    .filter((n) => !Number.isNaN(n));
+  return Array.from(new Set(nums));
+};
+
 // ✅ Admin: Add availability slot for any service provider
 // POST /api/availability/admin/user/:userId
 export const adminAddAvailabilityForUser = async (req, res) => {
@@ -536,6 +558,7 @@ export const adminAddAvailabilityForUser = async (req, res) => {
       notes = "",
       colonyIds = [],
       pincode,
+      pincodes,
       address,
     } = req.body || {};
 
@@ -549,12 +572,8 @@ export const adminAddAvailabilityForUser = async (req, res) => {
     const user = await User.findById(userId).lean();
     if (!user) return res.status(404).json({ message: "Service provider not found" });
 
-    const rawPin = pincode !== undefined && String(pincode).trim() !== ""
-      ? String(pincode).trim()
-      : user.pincode
-      ? String(user.pincode).trim()
-      : "";
-    const parsedPin = rawPin && !Number.isNaN(Number(rawPin)) ? Number(rawPin) : undefined;
+    const pincodesList = parsePincodesList(pincodes, pincode, user.pincode);
+    const primaryPin = pincodesList.length > 0 ? pincodesList[0] : undefined;
 
     const docData = {
       user: userId,
@@ -564,7 +583,8 @@ export const adminAddAvailabilityForUser = async (req, res) => {
       isAvailable: !!isAvailable,
       notes: String(notes || "").trim(),
       colonies: normalizeColonyIds(colonyIds),
-      ...(parsedPin !== undefined ? { pincode: parsedPin } : {}),
+      ...(primaryPin !== undefined ? { pincode: primaryPin } : {}),
+      pincodes: pincodesList,
       address: address ? String(address).trim() : user.address || "",
     };
 
@@ -577,7 +597,7 @@ export const adminAddAvailabilityForUser = async (req, res) => {
 
     const created = await Availability.create(docData);
     const populated = await Availability.findById(created._id)
-      .populate("user", "fullName mobileNumber role serviceCategory tatkalEnabled pincode")
+      .populate("user", "fullName mobileNumber role serviceCategory tatkalEnabled pincode activePlan")
       .populate("colonies", "name city pincode")
       .lean();
 
@@ -587,6 +607,70 @@ export const adminAddAvailabilityForUser = async (req, res) => {
     });
   } catch (err) {
     console.error("adminAddAvailabilityForUser error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ✅ Admin: Update any availability slot
+// PUT /api/availability/admin/:id
+export const adminUpdateAvailability = async (req, res) => {
+  try {
+    if (!req.user || !req.user.adminId) {
+      return res.status(403).json({ message: "Admins only" });
+    }
+    const existing = await Availability.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ message: "Availability slot not found" });
+    }
+
+    const {
+      availabilityType,
+      date,
+      startDate,
+      endDate,
+      startTime,
+      endTime,
+      isAvailable,
+      notes,
+      colonyIds,
+      pincode,
+      pincodes,
+      address,
+    } = req.body || {};
+
+    if (availabilityType && ["single", "range", "always"].includes(availabilityType)) {
+      existing.availabilityType = availabilityType;
+    }
+    if (startTime && isValidTime(startTime)) existing.startTime = startTime;
+    if (endTime && isValidTime(endTime)) existing.endTime = endTime;
+    if (isAvailable !== undefined) existing.isAvailable = !!isAvailable;
+    if (notes !== undefined) existing.notes = String(notes || "").trim();
+    if (address !== undefined) existing.address = String(address || "").trim();
+    if (colonyIds !== undefined) existing.colonies = normalizeColonyIds(colonyIds);
+    if (pincodes !== undefined || pincode !== undefined) {
+      const pincodesList = parsePincodesList(pincodes, pincode, null);
+      existing.pincodes = pincodesList;
+      existing.pincode = pincodesList.length > 0 ? pincodesList[0] : undefined;
+    }
+    if (existing.availabilityType === "single" && date) {
+      existing.date = new Date(date);
+    } else if (existing.availabilityType === "range") {
+      if (startDate) existing.startDate = new Date(startDate);
+      if (endDate) existing.endDate = new Date(endDate);
+    }
+
+    await existing.save();
+    const populated = await Availability.findById(existing._id)
+      .populate("user", "fullName mobileNumber role serviceCategory tatkalEnabled pincode activePlan")
+      .populate("colonies", "name city pincode")
+      .lean();
+
+    return res.json({
+      message: "Availability updated successfully",
+      availability: populated,
+    });
+  } catch (err) {
+    console.error("adminUpdateAvailability error:", err);
     return res.status(500).json({ message: "Server error" });
   }
 };

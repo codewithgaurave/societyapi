@@ -15,6 +15,7 @@ import Holiday from "../models/Holiday.js";
 import ServiceTemplate from "../models/ServiceTemplate.js";
 import ServiceCategory from "../models/ServiceCategory.js";
 import SosAlert from "../models/SosAlert.js";
+import SystemSetting from "../models/SystemSetting.js";
 
 import { sendMulticastNotification } from "../services/notificationService.js";
 
@@ -868,7 +869,7 @@ export const listTatkalUsersByPincode = async (req, res) => {
       // Find colonies in this pincode
       const colonies = await Colony.find({ pincode: Number(pincode) }).lean();
       const colonyIds = colonies.map(c => c._id);
-      const locOr = [{ pincode: Number(pincode) }];
+      const locOr = [{ pincode: Number(pincode) }, { pincodes: Number(pincode) }];
       if (colonyIds.length > 0) {
         locOr.push({ colonies: { $in: colonyIds } });
       }
@@ -1743,6 +1744,19 @@ export const sendSocietySos = async (req, res) => {
   }
 };
 
+// Helper: get SOS auto-delete duration in hours (default: 48)
+export const getSosAutoDeleteHours = async () => {
+  try {
+    const setting = await SystemSetting.findOne({ key: "sos_auto_delete_hours" }).lean();
+    if (setting && typeof setting.value === "number") {
+      return setting.value;
+    }
+    return 48;
+  } catch {
+    return 48;
+  }
+};
+
 // ✅ Get recent SOS Alerts for the logged-in user's societyCode
 export const getSocietySosAlerts = async (req, res) => {
   try {
@@ -1757,14 +1771,125 @@ export const getSocietySosAlerts = async (req, res) => {
       return res.json({ alerts: [], societyCode: "" });
     }
 
-    const alerts = await SosAlert.find({ societyCode })
+    const autoDeleteHours = await getSosAutoDeleteHours();
+    const filter = { societyCode };
+    if (autoDeleteHours > 0) {
+      const cutoff = new Date(Date.now() - autoDeleteHours * 60 * 60 * 1000);
+      filter.createdAt = { $gte: cutoff };
+    }
+
+    const alerts = await SosAlert.find(filter)
       .sort({ createdAt: -1 })
       .limit(50)
       .lean();
 
-    return res.json({ alerts, societyCode });
+    return res.json({ alerts, societyCode, sosAutoDeleteHours: autoDeleteHours });
   } catch (err) {
     console.error("getSocietySosAlerts error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ✅ Admin: Get all SOS Alerts + auto-delete hours setting
+export const adminGetSosAlerts = async (req, res) => {
+  try {
+    if (!req.user?.adminId) return res.status(403).json({ message: "Admins only" });
+    const autoDeleteHours = await getSosAutoDeleteHours();
+    const cutoffDate = autoDeleteHours > 0 ? new Date(Date.now() - autoDeleteHours * 60 * 60 * 1000) : null;
+
+    // Auto-purge expired SOS alerts if autoDeleteHours > 0 and ?autoPurge=true
+    if (cutoffDate && req.query.autoPurge === "true") {
+      await SosAlert.deleteMany({ createdAt: { $lt: cutoffDate } });
+    }
+
+    const alerts = await SosAlert.find({})
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .lean();
+
+    const enriched = alerts.map((a) => ({
+      ...a,
+      isExpired: cutoffDate ? new Date(a.createdAt) < cutoffDate : false,
+    }));
+
+    return res.json({
+      alerts: enriched,
+      sosAutoDeleteHours: autoDeleteHours,
+    });
+  } catch (err) {
+    console.error("adminGetSosAlerts error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ✅ Admin: Delete a single SOS Alert manually
+export const adminDeleteSosAlert = async (req, res) => {
+  try {
+    if (!req.user?.adminId) return res.status(403).json({ message: "Admins only" });
+    const deleted = await SosAlert.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ message: "SOS record not found" });
+    return res.json({ message: "SOS record deleted successfully" });
+  } catch (err) {
+    console.error("adminDeleteSosAlert error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ✅ Admin: Delete all expired SOS Alerts older than sosAutoDeleteHours
+export const adminDeleteExpiredSosAlerts = async (req, res) => {
+  try {
+    if (!req.user?.adminId) return res.status(403).json({ message: "Admins only" });
+    const autoDeleteHours = await getSosAutoDeleteHours();
+    if (autoDeleteHours <= 0) {
+      return res.json({ message: "Auto-delete is Off (0h); no expired SOS deleted.", deletedCount: 0 });
+    }
+    const cutoffDate = new Date(Date.now() - autoDeleteHours * 60 * 60 * 1000);
+    const result = await SosAlert.deleteMany({ createdAt: { $lt: cutoffDate } });
+    return res.json({
+      message: `Deleted ${result.deletedCount || 0} expired SOS record(s) older than ${autoDeleteHours}h`,
+      deletedCount: result.deletedCount || 0,
+    });
+  } catch (err) {
+    console.error("adminDeleteExpiredSosAlerts error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ✅ Admin: Get / Update SOS auto-delete settings (24h / 48h / custom / 0=Off)
+export const getSosSettings = async (req, res) => {
+  try {
+    if (!req.user?.adminId) return res.status(403).json({ message: "Admins only" });
+    const sosAutoDeleteHours = await getSosAutoDeleteHours();
+    return res.json({ sosAutoDeleteHours });
+  } catch (err) {
+    console.error("getSosSettings error:", err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+export const updateSosSettings = async (req, res) => {
+  try {
+    if (!req.user?.adminId) return res.status(403).json({ message: "Admins only" });
+    const { sosAutoDeleteHours } = req.body;
+    const hours = Number(sosAutoDeleteHours);
+    if (Number.isNaN(hours) || hours < 0) {
+      return res.status(400).json({ message: "Valid non-negative hours required" });
+    }
+    await SystemSetting.findOneAndUpdate(
+      { key: "sos_auto_delete_hours" },
+      {
+        key: "sos_auto_delete_hours",
+        value: hours,
+        description: "Auto-delete / expiry duration in hours for SOS alerts (0 = never)",
+      },
+      { upsert: true, new: true }
+    );
+    return res.json({
+      message: `SOS auto-delete duration set to ${hours === 0 ? "Off (Never)" : `${hours} hours`}`,
+      sosAutoDeleteHours: hours,
+    });
+  } catch (err) {
+    console.error("updateSosSettings error:", err);
     return res.status(500).json({ message: "Server error" });
   }
 };

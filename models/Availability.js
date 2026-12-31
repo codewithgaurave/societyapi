@@ -82,6 +82,12 @@ const availabilitySchema = new mongoose.Schema(
     pincode: {
       type: Number,
     },
+    pincodes: [
+      {
+        type: Number,
+        index: true,
+      },
+    ],
 
     // IST timestamps
     createdAtIST: { type: String },

@@ -10,6 +10,7 @@ import {
   getAvailabilityById,
   adminToggleUserAvailability,
   adminAddAvailabilityForUser,
+  adminUpdateAvailability,
   adminDeleteAvailability,
 } from "../controllers/availabilityController.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -41,6 +42,7 @@ router.delete("/:id", requireAuth, requireActiveSubscription, deleteAvailability
 // 🔹 Admin availability management
 router.patch("/admin/toggle/:userId", requireAuth, adminToggleUserAvailability);
 router.post("/admin/user/:userId", requireAuth, adminAddAvailabilityForUser);
+router.put("/admin/:id", requireAuth, adminUpdateAvailability);
 router.delete("/admin/:id", requireAuth, adminDeleteAvailability);
 
 export default router;

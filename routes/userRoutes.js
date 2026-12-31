@@ -24,6 +24,11 @@ import {
   reorderProviders,
   sendSocietySos,
   getSocietySosAlerts,
+  adminGetSosAlerts,
+  adminDeleteSosAlert,
+  adminDeleteExpiredSosAlerts,
+  getSosSettings,
+  updateSosSettings,
 } from "../controllers/userController.js";
 import { requireAuth } from "../middleware/auth.js";
 import { uploadUserFields } from "../config/cloudinary.js";
@@ -77,6 +82,13 @@ router.get("/sos", requireAuth, getSocietySosAlerts);
 
 // 🔹 Admin: bulk reorder service providers
 router.post("/admin/reorder-providers", requireAuth, reorderProviders);
+
+// 🔹 Admin: SOS records & auto-delete settings
+router.get("/admin/sos", requireAuth, adminGetSosAlerts);
+router.get("/admin/sos/settings", requireAuth, getSosSettings);
+router.put("/admin/sos/settings", requireAuth, updateSosSettings);
+router.delete("/admin/sos/cleanup/expired", requireAuth, adminDeleteExpiredSosAlerts);
+router.delete("/admin/sos/:id", requireAuth, adminDeleteSosAlert);
 
 // 🔹 Admin: list all users
 router.get("/", requireAuth, listUsers);
