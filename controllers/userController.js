@@ -1456,7 +1456,7 @@ export const getSocietyServiceUsersByLocation = async (req, res) => {
     const colonies = await Colony.find({ pincode: Number(pincode) }).lean();
     const colonyIds = colonies.map(c => c._id);
     
-    const locOr = [{ pincode: Number(pincode) }];
+    const locOr = [{ pincode: Number(pincode) }, { pincodes: Number(pincode) }];
     if (colonyIds.length > 0) {
       locOr.push({ colonies: { $in: colonyIds } });
     }
