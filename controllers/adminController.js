@@ -31,7 +31,7 @@ export const createAdmin = async (req, res) => {
       });
     }
 
-    const { adminId, password, name } = req.body;
+    const { adminId, password, name, panelType } = req.body;
 
     if (!adminId || !password) {
       return res
@@ -46,12 +46,26 @@ export const createAdmin = async (req, res) => {
         .json({ message: "Admin with this adminId already exists." });
     }
 
+    const resolvedPanelType = ["admin", "operator", "both"].includes(panelType)
+      ? panelType
+      : "admin";
+
     const hash = await bcrypt.hash(password, SALT_ROUNDS);
-    const admin = await Admin.create({ adminId, password: hash, name });
+    const admin = await Admin.create({
+      adminId,
+      password: hash,
+      name,
+      panelType: resolvedPanelType,
+    });
 
     return res.status(201).json({
       message: "Admin created successfully",
-      admin: { adminId: admin.adminId, name: admin.name, id: admin._id },
+      admin: {
+        adminId: admin.adminId,
+        name: admin.name,
+        panelType: admin.panelType,
+        id: admin._id,
+      },
     });
   } catch (err) {
     console.error("createAdmin error:", err);
@@ -84,12 +98,12 @@ export const loginAdmin = async (req, res) => {
       return res.status(401).json({ message: "Invalid credentials." });
 
     // Enforce separate panel credentials when panelType is specified
-    if (panelType === "admin" && admin.panelType !== "admin") {
+    if (panelType === "admin" && admin.panelType !== "admin" && admin.panelType !== "both") {
       return res.status(403).json({
         message: "Please use Admin Panel credentials to log in here.",
       });
     }
-    if (panelType === "operator" && admin.panelType !== "operator") {
+    if (panelType === "operator" && admin.panelType !== "operator" && admin.panelType !== "both") {
       return res.status(403).json({
         message: "Please use User/Operator Panel credentials to log in here.",
       });
