@@ -28,6 +28,7 @@ const planSchema = new mongoose.Schema(
       // For Society Service (Providers) & General
       maxAppliesPerMonth: { type: Number, default: 0 }, // 0 = cannot apply (Free plan), -1 = unlimited
       tatkalEnabled: { type: Boolean, default: false },
+      availabilityEnabled: { type: Boolean, default: true },
       templatesAllowed: { type: Number, default: 0 },
       priorityListing: { type: Boolean, default: false },
       verifiedBadge: { type: Boolean, default: false },

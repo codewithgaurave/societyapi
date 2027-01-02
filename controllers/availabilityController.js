@@ -1,6 +1,7 @@
 // controllers/availabilityController.js
 import Availability from "../models/Availability.js";
 import User from "../models/User.js";
+import { getPlanDetails } from "./subscriptionController.js";
 import axios from "axios";
 import { sendMulticastNotification } from "../services/notificationService.js";
 
@@ -64,6 +65,14 @@ export const addMyAvailability = async (req, res) => {
     if (!user) return res.status(404).json({ message: "User not found" });
     if (user.role !== "society service") {
       return res.status(400).json({ message: "Only society service users can set availability" });
+    }
+
+    // Check subscription plan allowance for Add Availability
+    const planDetails = await getPlanDetails(user.activePlan || "free", "society service");
+    if (planDetails?.limits?.availabilityEnabled === false) {
+      return res.status(403).json({
+        message: "Your current subscription plan does not allow adding availability. Please upgrade your plan.",
+      });
     }
 
     const coloniesArr = normalizeColonyIds(colonyIds);
